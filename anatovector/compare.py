@@ -29,14 +29,11 @@ import time
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
-from .compose import SVG_NS, XLINK_NS, _layer_xml, _viewbox, sanitize_svg
-from .f13 import F13Error, generate_svg
 
 import cv2
 import numpy as np
 
 from . import __version__
-from .compose import SVG_NS, XLINK_NS, _layer_xml, _viewbox, sanitize_svg
 from .compose import SVG_NS, XLINK_NS, _layer_xml
 from .f13 import F13Error, generate_svg
 from .f13_overlay import THORAX_PROMPT, delta_on_f13, f13_lungs_group
@@ -244,6 +241,7 @@ def compare(base_path: Path, follow_path: Path, threshold: float = 15.0) -> dict
             validation = {"ground_truth": gt_path.name, "dice": round(dice(det, gt), 3), "iou": round(iou(det, gt), 3),
                           "note": "Synthetic ground truth: measures whether the pipeline finds the change we inserted."}
 
+    lung_masks = {L["image_side"]: L["_mask"] for L in lungs}  # working grid, for the F13 overlay
     for L in lungs:
         L.pop("_mask"), L.pop("_bbox")
 
@@ -283,6 +281,7 @@ def compare(base_path: Path, follow_path: Path, threshold: float = 15.0) -> dict
             "validation_against_ground_truth": validation,
         },
         "regions": regions,
+        "delta": delta, "work_scale": sc, "lung_masks": lung_masks,
     }
 
 
@@ -401,17 +400,18 @@ def build_compare_svg(r: dict, f13_svg: str | None, f13_prompt: str | None) -> s
                    f'<text x="{cx:.0f}" y="{cy + fs * 0.45:.0f}" font-size="{fs * 1.3:.0f}" font-weight="700" text-anchor="middle" fill="#111">{n}</text>')
     out.append("</g></g>")
 
-    # Panel 4: F13 explainer
+    # Panel 4: the follow-up (T2) as an F13 thorax drawing, with the measured change drawn on its lungs
     if f13_svg:
-        root = sanitize_svg(f13_svg, "f13-")
-        vx, vy, vw, vh = _viewbox(root)
+        overlay = r.get("f13_overlay")
+        markup, (vx, vy, vw, vh) = f13_lungs_group(f13_svg, overlay[0] if overlay else None)
         s = min(W / vw, H / vh)
         tx, ty = ox(3) + (W - vw * s) / 2, head + (H - vh * s) / 2
-        inner = "".join(__import__("xml.etree.ElementTree", fromlist=["tostring"]).tostring(c, encoding="unicode") for c in root)
-        out.append(_panel_title(ox(3), fs * 1.3, fs, "4 · Illustration (F13, generated)", "illustrative, not your anatomy"))
-        out.append(f'<rect x="{ox(3)}" y="{head:.0f}" width="{W}" height="{H}" fill="#fafafa" stroke="#ddd"/>'
-                   f'<g id="f13-illustration" data-provenance="illustrative" data-prompt="{escape(f13_prompt or "")}" '
-                   f'transform="translate({tx:.1f},{ty:.1f}) scale({s:.4f}) translate({-vx},{-vy})">{inner}</g>')
+        sub = ("illustration · change placed by matching each lung's box, approximate" if overlay
+               else "illustration · could not find the lungs in the drawing, change not drawn")
+        out.append(_panel_title(ox(3), fs * 1.3, fs, "4 · New image on F13 thorax: what changed", sub))
+        out.append(f'<rect x="{ox(3)}" y="{head:.0f}" width="{W}" height="{H}" fill="#fff" stroke="#ddd"/>'
+                   f'<g id="panel-f13-delta" data-prompt="{escape(f13_prompt or "")}" '
+                   f'transform="translate({tx:.1f},{ty:.1f}) scale({s:.4f}) translate({-vx},{-vy})">{markup}</g>')
 
     # Footer: summary + table (values also live in <metadata> and data-* attributes)
     y = head + H + fs * 2.2
@@ -480,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("followup", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=ROOT / "output")
     ap.add_argument("--threshold", type=float, default=15.0, help="grey-level increase that counts as 'whiter' (default 15)")
-    ap.add_argument("--no-f13", action="store_true", help="skip the F13 explainer illustration")
+    ap.add_argument("--no-f13", action="store_true", help="skip the F13 thorax drawing (panel 4)")
     ap.add_argument("--language", default="en")
     args = ap.parse_args(argv)
     for p in (args.baseline, args.followup):
@@ -497,21 +497,22 @@ def main(argv: list[str] | None = None) -> int:
 
     f13_svg = f13_prompt = None
     if not args.no_f13:
-        if r["regions"]:
-            top = r["regions"][0]
-            f13_prompt = (f"labelled diagram of the human lungs, front view, with pneumonia shown as a shaded area "
-                          f"in the {top['zone']} part of the {top['patient_side']} lung")
-        else:
-            f13_prompt = "labelled diagram of healthy human lungs, front view"
-        print(f"[2/4] F13 explainer: {f13_prompt!r}")
+        f13_prompt = THORAX_PROMPT
+        print(f"[2/4] F13 thorax drawing: {f13_prompt!r}")
         try:
             f13_svg = generate_svg(f13_prompt, language=args.language).svg
         except F13Error as e:
             print(f"      F13 failed, continuing without it: {e}", file=sys.stderr)
     else:
         print("[2/4] F13 skipped")
+    overlay = delta_on_f13(f13_svg, r) if f13_svg else None
+    r["f13_overlay"] = overlay
+    if f13_svg:
+        print("      change drawn on the F13 lungs" if overlay else "      could not find lungs in the F13 drawing; showing it without the change")
     m["f13"] = {"prompt": f13_prompt, "ok": f13_svg is not None,
-                "note": "Generated from text derived from the measurements; not aligned to the patient."}
+                "delta_overlay": overlay[1] if overlay else None,
+                "note": "F13 draws a generic thorax from text; the measured change is mapped onto its lungs per lung "
+                        "(bounding box to bounding box). Position is approximate; all values come from the X-rays."}
 
     print("[3/4] Writing SVGs ...")
     out = args.out / f"compare-{args.baseline.stem}-vs-{args.followup.stem}-{datetime.now():%Y%m%d-%H%M%S}"
@@ -529,7 +530,11 @@ def main(argv: list[str] | None = None) -> int:
         f'<svg xmlns="{SVG_NS}" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
         + _layer_xml(r["iso_layer"]) + _layer_xml(r["base_lungs"]) + _layer_xml(r["fol_lungs"]) + diff_paths + "</svg>")
     if f13_svg:
-        (out / "f13_explainer.svg").write_text(f13_svg)
+        (out / "f13_lungs.svg").write_text(f13_svg)
+        markup, (vx, vy, vw, vh) = f13_lungs_group(f13_svg, overlay[0] if overlay else None)
+        (out / "f13_delta.svg").write_text(
+            f'<svg xmlns="{SVG_NS}" width="{vw:.0f}" height="{vh:.0f}" viewBox="{vx} {vy} {vw} {vh}">'
+            f'<rect x="{vx}" y="{vy}" width="{vw}" height="{vh}" fill="#fff"/>{markup}</svg>')
 
     print("[4/4] Writing metrics.json and report.md ...")
     (out / "metrics.json").write_text(json.dumps(m, indent=2))
