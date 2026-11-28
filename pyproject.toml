@@ -1,0 +1,14 @@
+[project]
+name = "anatovector"
+version = "0.1.0"
+description = "Chest X-ray in, layered and measurable SVG out (lung tracing, before/after comparison, F13 illustration)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "opencv-python-headless>=5.1.0.95",
+    "pillow>=13.0.0",
+    "pydicom>=3.0.2",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]

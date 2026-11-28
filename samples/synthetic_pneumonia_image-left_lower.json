@@ -1,0 +1,20 @@
+{
+  "synthetic": true,
+  "warning": "Synthetic image for software testing and education. Not a real patient. Not a medical simulation.",
+  "derived_from": "chest_xray_pa.png",
+  "created_utc": "2026-11-28T18:39:24+00:00",
+  "finding_simulated": "lobar consolidation (pneumonia-like opacity)",
+  "params": {
+    "side": "image-left",
+    "zone": "lower",
+    "severity": 0.7,
+    "seed": 13,
+    "soft_tissue_level": 225.0,
+    "zone_fraction_of_lung_height": [
+      0.55,
+      1.0
+    ],
+    "ground_truth_area_px": 539980
+  },
+  "ground_truth_mask": "synthetic_pneumonia_image-left_lower_groundtruth.png"
+}
