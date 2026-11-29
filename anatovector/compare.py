@@ -38,6 +38,7 @@ from .compose import SVG_NS, XLINK_NS, _layer_xml
 from .f13 import F13Error, generate_svg
 from .f13_overlay import THORAX_PROMPT, delta_on_f13, f13_lungs_group
 from .summarize import SummaryError, summarize_dir
+from .voice import VOICES, VoiceError, markdown_to_speech, speak
 from .measure import dice, iou, mean_boundary_distance, rasterize_d, stats_from_d
 from .xray import Layer, XrayImage, _contours_to_d, load_xray, prepare, segment_lungs, trace_tones
 
@@ -484,6 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-f13", action="store_true", help="skip the F13 thorax drawing (panel 4)")
     ap.add_argument("--language", default="en")
     ap.add_argument("--no-summary", action="store_true", help="skip the Gemini text summaries (lay + clinician)")
+    ap.add_argument("--no-voice", action="store_true", help="skip the Gradium audio of the lay summary")
     args = ap.parse_args(argv)
     for p in (args.baseline, args.followup):
         if not p.exists():
@@ -541,6 +543,8 @@ def main(argv: list[str] | None = None) -> int:
     print("[4/4] Writing metrics.json and report.md ...")
     (out / "metrics.json").write_text(json.dumps(m, indent=2))
     extra = [] if args.no_summary else ["summary_lay.md", "summary_clinician.md", "llm_log.json"]
+    if extra and not args.no_voice:
+        extra += ["summary_lay.wav", "voice_log.json"]
     files = sorted([p.name for p in out.iterdir()] + ["report.md"] + extra)
     write_report(out / "report.md", m, files)
 
@@ -552,6 +556,19 @@ def main(argv: list[str] | None = None) -> int:
             summarize_dir(out, language=args.language)
         except SummaryError as e:
             print(f"      Gemini failed, continuing without summaries: {e}", file=sys.stderr)
+
+    lay = out / "summary_lay.md"
+    if args.no_voice:
+        print("[+]   Gradium audio skipped (--no-voice)")
+    elif lay.exists():
+        print("[+]   Gradium audio of the lay summary (only its text is sent) ...")
+        try:
+            log = speak(markdown_to_speech(lay.read_text()), out / "summary_lay.wav",
+                        VOICES.get(args.language, VOICES["en"]))
+            (out / "voice_log.json").write_text(json.dumps(log, indent=2, ensure_ascii=False))
+            print(f"      {log['audio_seconds']} s audio in {log['seconds']} s")
+        except (VoiceError, OSError, ValueError) as e:
+            print(f"      Gradium failed, continuing without audio: {e}", file=sys.stderr)
 
     print(f"Done in {time.time() - t0:.0f}s -> {out}")
     for f in sorted(out.iterdir()):

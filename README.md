@@ -51,7 +51,7 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) (`brew install uv`).
 
 ```sh
 uv sync                     # install dependencies into .venv/
-cp .env.example .env        # then set ESPRESSO_API_KEY (keys expire after 48 h) and GEMINI_API_KEY
+cp .env.example .env        # then set ESPRESSO_API_KEY (keys expire after 48 h), GEMINI_API_KEY and GRADIUM_API_KEY
 ```
 
 `.env` is gitignored; keys are never printed or written to any output.
@@ -94,8 +94,9 @@ uv run python -m anatovector.run
 | `uv run python -m anatovector.synth IMAGE` | Make a **synthetic** pneumonia version of a normal film (for testing, with a ground-truth mask) |
 | `uv run python -m anatovector.summarize [FOLDER] --show-prompts` | Lay + clinician text summaries of a comparison (Gemini), printing exactly what is sent |
 | `uv run python -m anatovector.extract output/compare-*/compare.svg --csv values.csv` | Read the values back out of an SVG |
+| `uv run python -m anatovector.voice [FOLDER] --language de` | Read the lay summary aloud (Gradium) |
 
-Useful options: `--no-f13`, `--no-summary`, `--language de`, `--threshold 10` (compare), `--levels 8` (single run), `--embed-original` (single run). Run any command with `--help` for details.
+Useful options: `--no-f13`, `--no-summary`, `--no-voice`, `--language de`, `--threshold 10` (compare), `--levels 8` (single run), `--embed-original` (single run). Run any command with `--help` for details.
 
 ---
 
@@ -108,6 +109,7 @@ Useful options: `--no-f13`, `--no-summary`, `--language de`, `--threshold 10` (c
 | `anatovector.svg` | Trace panel + F13 illustration panel |
 | `trace.svg` | Trace only, original pixel coordinates (overlays the film) |
 | `f13.svg` | Raw F13 drawing |
+| `f13.png` | F13 photo-style picture (when F13 returns one) |
 | `provenance.json` | What each layer is, how it was made, what was sent to F13 |
 
 **Comparison** → `output/compare-<baseline>-vs-<followup>-<time>/`
@@ -122,6 +124,8 @@ Useful options: `--no-f13`, `--no-summary`, `--language de`, `--threshold 10` (c
 | `summary_lay.md` | Gemini summary for a patient or family member (prompt: `anatovector/prompts/lay.md`) |
 | `summary_clinician.md` | Gemini technical summary for a clinician (prompt: `anatovector/prompts/clinician.md`) |
 | `llm_log.json` | Every Gemini call: model, full prompt, the FACTS JSON sent, raw response, tokens. Only measured numbers are sent: no image, pixels or file names |
+| `summary_lay.wav` | The lay summary read aloud by **Gradium** (only the summary text is sent) |
+| `voice_log.json` | Voice used and the exact text sent to Gradium |
 
 In the "what changed" panel: **red** = got whiter (deeper red = more), **yellow** = a measured region, **blue dashed** = lung outline before, **orange** = air-filled lung outline now.
 
@@ -134,7 +138,7 @@ anatovector-lungs/
 ├── README.md               you are here
 ├── pyproject.toml          dependencies (managed with uv)
 ├── uv.lock
-├── .env.example            copy to .env and add your F13 key
+├── .env.example            copy to .env and add your API keys
 ├── anatovector/            the pipeline (Python package)
 │   ├── run.py              batch runner over input/
 │   ├── __main__.py         single-image CLI
@@ -144,7 +148,8 @@ anatovector-lungs/
 │   ├── xray.py             loading, tone trace, lung segmentation
 │   ├── measure.py          geometry on SVG paths (area, centroid, IoU, …)
 │   ├── compose.py          SVG layout and F13 sanitizing
-│   └── f13.py              F13 Espresso API client
+│   ├── f13.py              F13 Espresso API client
+│   └── voice.py            Gradium text-to-speech of the lay summary
 ├── input/                  ← your images go here (gitignored)
 │   ├── single/
 │   └── pairs/
@@ -172,3 +177,4 @@ anatovector-lungs/
 - Sample image `samples/chest_xray_pa.png`: Wikimedia Commons, "Chest Xray PA 3-8-2010.png", public domain (CC0).
 - `samples/synthetic_pneumonia_*`: generated from that image by `anatovector.synth`. **Synthetic, not a patient image.**
 - Illustrations: F13 Espresso API.
+- Summaries: Google Gemini. Voice: Gradium.

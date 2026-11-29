@@ -2,6 +2,7 @@
 
     uv run python -m anatovector.run             # everything in input/
     uv run python -m anatovector.run --no-f13    # offline, no F13 illustrations
+    uv run python -m anatovector.run --no-voice  # no Gradium audio of the lay summary
 
 Folder convention:
 
@@ -51,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-f13", action="store_true", help="skip all F13 calls (offline)")
     ap.add_argument("--language", default="en", help="label language for F13 drawings and summaries, e.g. de")
     ap.add_argument("--no-summary", action="store_true", help="skip the Gemini text summaries for pairs")
+    ap.add_argument("--no-voice", action="store_true", help="skip the Gradium audio of the lay summary for pairs")
     args = ap.parse_args(argv)
 
     common = ["-o", str(args.out), "--language", args.language] + (["--no-f13"] if args.no_f13 else [])
@@ -91,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
                     name = f"{pair.name}-{extra.name}" if extra.stem.lower() in ("baseline", "followup") else extra.name
                     shutil.copy(extra, Path(tmp) / name)
             try:
-                compare.main([str(b), str(f), *common] + (["--no-summary"] if args.no_summary else []))
+                compare.main([str(b), str(f), *common] + (["--no-summary"] if args.no_summary else [])
+                             + (["--no-voice"] if args.no_voice else []))
             except Exception as e:
                 failures += 1
                 print(f"FAILED pair {pair.name}: {e}", file=sys.stderr)

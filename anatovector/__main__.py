@@ -14,6 +14,7 @@ Writes into output/<stem>-<timestamp>/:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
 import time
@@ -57,12 +58,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"      {x.width}x{x.height}px; lungs found: {len(lungs.paths)}; tone bands: {len(tones.paths)}")
 
     f13_svg = None
+    f13_png = None
     f13_error = None
     if not args.no_f13:
         print("[2/3] Asking F13 for the illustration (can take up to a few minutes) ...")
         try:
-            res = generate_svg(args.prompt, language=args.language)
+            res = generate_svg(args.prompt, language=args.language, photo=True)
             f13_svg = res.svg
+            f13_png = base64.b64decode(res.photo_png_b64) if res.photo_png_b64 else None
             print(f"      got {len(f13_svg) // 1024} KB SVG")
         except F13Error as e:
             f13_error = str(e)
@@ -99,6 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if f13_svg:
         (out / "f13.svg").write_text(f13_svg)
+    if f13_png:
+        (out / "f13.png").write_bytes(f13_png)
     (out / "provenance.json").write_text(json.dumps(provenance, indent=2))
 
     print(f"Done in {time.time() - t0:.0f}s -> {out}")
