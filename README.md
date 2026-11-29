@@ -51,8 +51,10 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) (`brew install uv`).
 
 ```sh
 uv sync                     # install dependencies into .venv/
-cp .env.example .env        # then set ESPRESSO_API_KEY (keys expire after 48 h)
+cp .env.example .env        # then set ESPRESSO_API_KEY (keys expire after 48 h) and GEMINI_API_KEY
 ```
+
+`.env` is gitignored; keys are never printed or written to any output.
 
 No key? Add `--no-f13` to any command and everything else still works offline.
 
@@ -90,9 +92,10 @@ uv run python -m anatovector.run
 | `uv run python -m anatovector IMAGE` | One X-ray → layered SVG (trace + F13 illustration) |
 | `uv run python -m anatovector.compare BASELINE FOLLOWUP` | Before/after comparison |
 | `uv run python -m anatovector.synth IMAGE` | Make a **synthetic** pneumonia version of a normal film (for testing, with a ground-truth mask) |
+| `uv run python -m anatovector.summarize [FOLDER] --show-prompts` | Lay + clinician text summaries of a comparison (Gemini), printing exactly what is sent |
 | `uv run python -m anatovector.extract output/compare-*/compare.svg --csv values.csv` | Read the values back out of an SVG |
 
-Useful options: `--no-f13`, `--language de`, `--threshold 10` (compare), `--levels 8` (single run), `--embed-original` (single run). Run any command with `--help` for details.
+Useful options: `--no-f13`, `--no-summary`, `--language de`, `--threshold 10` (compare), `--levels 8` (single run), `--embed-original` (single run). Run any command with `--help` for details.
 
 ---
 
@@ -116,6 +119,9 @@ Useful options: `--no-f13`, `--language de`, `--threshold 10` (compare), `--leve
 | `baseline_trace.svg`, `followup_trace.svg` | Each vectorized film with its lung outline |
 | `metrics.json` | Every number: registration, per-lung and per-region measurements, validation |
 | `report.md` | Plain-language report |
+| `summary_lay.md` | Gemini summary for a patient or family member (prompt: `anatovector/prompts/lay.md`) |
+| `summary_clinician.md` | Gemini technical summary for a clinician (prompt: `anatovector/prompts/clinician.md`) |
+| `llm_log.json` | Every Gemini call: model, full prompt, the FACTS JSON sent, raw response, tokens. Only measured numbers are sent: no image, pixels or file names |
 
 In the "what changed" panel: **red** = got whiter (deeper red = more), **yellow** = a measured region, **blue dashed** = lung outline before, **orange** = air-filled lung outline now.
 

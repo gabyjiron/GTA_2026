@@ -1,0 +1,12 @@
+# secrets
+.env
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# user data and results (see README)
+input/*
+!input/README.md
+output/

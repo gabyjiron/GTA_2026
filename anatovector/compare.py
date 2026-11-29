@@ -37,6 +37,7 @@ from . import __version__
 from .compose import SVG_NS, XLINK_NS, _layer_xml
 from .f13 import F13Error, generate_svg
 from .f13_overlay import THORAX_PROMPT, delta_on_f13, f13_lungs_group
+from .summarize import SummaryError, summarize_dir
 from .measure import dice, iou, mean_boundary_distance, rasterize_d, stats_from_d
 from .xray import Layer, XrayImage, _contours_to_d, load_xray, prepare, segment_lungs, trace_tones
 
@@ -482,6 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--threshold", type=float, default=15.0, help="grey-level increase that counts as 'whiter' (default 15)")
     ap.add_argument("--no-f13", action="store_true", help="skip the F13 thorax drawing (panel 4)")
     ap.add_argument("--language", default="en")
+    ap.add_argument("--no-summary", action="store_true", help="skip the Gemini text summaries (lay + clinician)")
     args = ap.parse_args(argv)
     for p in (args.baseline, args.followup):
         if not p.exists():
@@ -538,8 +540,18 @@ def main(argv: list[str] | None = None) -> int:
 
     print("[4/4] Writing metrics.json and report.md ...")
     (out / "metrics.json").write_text(json.dumps(m, indent=2))
-    files = sorted(p.name for p in out.iterdir()) + ["report.md"]
+    extra = [] if args.no_summary else ["summary_lay.md", "summary_clinician.md", "llm_log.json"]
+    files = sorted([p.name for p in out.iterdir()] + ["report.md"] + extra)
     write_report(out / "report.md", m, files)
+
+    if args.no_summary:
+        print("[+]   Gemini summaries skipped (--no-summary)")
+    else:
+        print("[+]   Gemini summaries (prompts in anatovector/prompts/, full log in llm_log.json) ...")
+        try:
+            summarize_dir(out, language=args.language)
+        except SummaryError as e:
+            print(f"      Gemini failed, continuing without summaries: {e}", file=sys.stderr)
 
     print(f"Done in {time.time() - t0:.0f}s -> {out}")
     for f in sorted(out.iterdir()):
